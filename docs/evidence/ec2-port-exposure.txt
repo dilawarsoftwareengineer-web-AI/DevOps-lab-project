@@ -1,0 +1,3 @@
+port 5000 closed/filtered
+port 8080 closed/filtered
+port 443 closed/filtered

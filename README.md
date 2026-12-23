@@ -97,14 +97,21 @@ flowchart LR
 ```
 `backend-ci.yml` and `frontend-ci.yml` are path-filtered and independent. `integration-e2e.yml` is the combined gate: any failed assertion fails the workflow, logs are uploaded on failure, containers are always torn down, and `deploy` has `needs: e2e`. **The workflows have not yet run on GitHub** (nothing has been pushed); their steps were verified locally (below).
 
-## 12. AWS EC2 deployment (prepared, NOT executed)
-No AWS action has been taken. Steps for you:
-1. Launch Ubuntu 22.04/24.04 (≥ 2 vCPU, 4 GB RAM, 20 GB disk) with a key pair. Security group: **22** from *your IP only*, **80**, **443** (optional); nothing else.
-2. `ssh -i key.pem ubuntu@<public-ip>`, then `git clone <repo> && cd <repo> && bash scripts/provision-ec2.sh`; re-login.
-3. `git lfs pull; cp .env.example .env`; set `FRONTEND_PORT=80` and `CORS_ALLOWED_ORIGINS=http://<public-ip>`.
-4. `docker compose up -d --build --wait && ./scripts/health-check.sh http://<public-ip>`
-5. For CI deploys set repo secrets `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`.
-Add screenshots/URL to `docs/evidence/` and the manuscript only after you have really done this.
+## 12. AWS EC2 deployment (executed 2026-12-23)
+Deployed to instance `devops-capstone-server` (t3.micro, ap-southeast-2, public IP 13.239.250.179, **Amazon Linux 2023**, not Ubuntu; SSH user `ec2-user`). The instance has 1 GB RAM, so a 3 GB swap file was added.
+
+What was actually done: installed Docker 25 + Compose v5 + buildx; uploaded the repository over SSH (no GitHub clone, nothing was pushed); `.env` with `FRONTEND_PORT=80`; `docker compose up -d --build --wait`. Security group `sg-0788211d43af161c0`: SSH 22 and **HTTP 80** inbound only (443 not configured, no TLS yet). Verified from my workstation over the public IP:
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| `http://13.239.250.179/` | HTTP 200 | [ec2-public-health-check.txt](docs/evidence/ec2-public-health-check.txt) |
+| frontend, PHP API, ML health, real fraud inference | all pass | same file |
+| Playwright E2E over the internet | 2 passed | [ec2-public-playwright.txt](docs/evidence/ec2-public-playwright.txt) |
+| ports 5000 / 8080 / 443 from outside | closed | [ec2-port-exposure.txt](docs/evidence/ec2-port-exposure.txt) |
+| containers healthy, Ansible (idempotent) | pass | [ec2-deployment-internal.txt](docs/evidence/ec2-deployment-internal.txt), [ansible-ec2-runs.txt](docs/evidence/ansible-ec2-runs.txt) |
+| screenshots | `docs/evidence/ec2-ui-*.png` | |
+
+Known gaps: SSH is still open to 0.0.0.0/0 (restrict to your IP); no HTTPS; plain HTTP; the CI-driven deploy job (`EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY` secrets, note `EC2_USER=ec2-user`) has not run. `scripts/provision-ec2.sh` targets Ubuntu; on Amazon Linux use `dnf install docker git` plus the compose/buildx plugins. To redeploy: tar the repo to the instance and rerun `docker compose up -d --build --wait`.
 
 ## 13. Ansible
 `ansible/install_monitoring.yml` installs/verifies `curl htop net-tools` in the running containers via the Docker connection plugin (`apt` for the Debian-based ml/php images, `apk` for the Alpine nginx image; raw tasks because the nginx image has no Python). Run on the Docker host: `ansible-galaxy collection install community.docker; ansible-playbook -i ansible/inventory.ini ansible/install_monitoring.yml`, or from Windows `bash scripts/run-ansible.sh`. Installed packages live in the container layer and disappear when containers are recreated; for permanent tools add them to the Dockerfile. No image here is distroless, so all three support installation.
@@ -133,4 +140,4 @@ Evidence: [docs/evidence/](docs/evidence/) (UI screenshots, `docker compose ps`,
 - *Angular fails on old Node* → use Node ≥ 22.13 (`npx -p node@22.22.3 …`).
 
 ## 17. Limitations & future work
-Single split/seed; model chosen on the test set; random (not temporal) split; no authentication; no load testing; `results/model_comparison.csv` is an un-fetched LFS pointer in this checkout (numbers live in `metrics.json`); CI and AWS evidence pending. Future: cross-validation with CIs, cost-based thresholding, auth if needed, HTTPS with a domain.
+Single split/seed; model chosen on the test set; random (not temporal) split; no authentication; no load testing; `results/model_comparison.csv` is an un-fetched LFS pointer in this checkout (numbers live in `metrics.json`); GitHub Actions has not run yet (nothing pushed). Future: cross-validation with CIs, cost-based thresholding, auth if needed, HTTPS with a domain.

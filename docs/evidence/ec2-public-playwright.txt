@@ -1,0 +1,5 @@
+
+  ok 1 e2e\workflow.spec.ts:4:1 › dashboard loads real research data and API shows connected (3.6s)
+  ok 2 e2e\workflow.spec.ts:11:1 › prediction of a real fraud sample returns a result and is stored (5.8s)
+
+  2 passed (13.4s)

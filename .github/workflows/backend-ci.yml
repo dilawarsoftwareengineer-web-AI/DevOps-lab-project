@@ -1,6 +1,7 @@
 name: Backend CI (PHP)
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, develop, 'feature/**']
     paths: ['backend-php/**', '.github/workflows/backend-ci.yml']

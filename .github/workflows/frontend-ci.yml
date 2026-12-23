@@ -1,6 +1,7 @@
 name: Frontend CI (Angular)
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, develop, 'feature/**']
     paths: ['frontend/**', '.github/workflows/frontend-ci.yml']

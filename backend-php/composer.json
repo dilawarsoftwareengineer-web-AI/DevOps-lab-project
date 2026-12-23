@@ -1,0 +1,24 @@
+{
+    "name": "capstone/fraud-detection-backend",
+    "description": "PHP REST API orchestrating the credit-card fraud ML service",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.3",
+        "ext-curl": "*",
+        "ext-json": "*",
+        "ext-pdo": "*"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^11.5"
+    },
+    "autoload": { "psr-4": { "App\\": "src/" } },
+    "autoload-dev": { "psr-4": { "App\\Tests\\": "tests/" } },
+    "config": { "sort-packages": true, "optimize-autoloader": true },
+    "scripts": {
+        "lint": "find src public config tests -name '*.php' -print0 | xargs -0 -n1 php -l",
+        "stan": "phpstan analyse --memory-limit=512M",
+        "test": "phpunit"
+    }
+}

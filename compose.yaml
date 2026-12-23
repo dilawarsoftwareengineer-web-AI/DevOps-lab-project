@@ -1,0 +1,48 @@
+name: fraud-detection
+
+services:
+  frontend:
+    build: ./frontend
+    image: fraud-frontend:${IMAGE_TAG:-1.0.0}
+    ports:
+      - "${FRONTEND_PORT:-8080}:8080"   # the only published port (use 80 on EC2)
+    depends_on:
+      backend-php:
+        condition: service_healthy
+    networks: [appnet]
+    restart: unless-stopped
+
+  backend-php:
+    build: ./backend-php
+    image: fraud-backend-php:${IMAGE_TAG:-1.0.0}
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      ML_SERVICE_URL: http://ml-service:5000
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080,http://localhost}
+      DB_PATH: /var/www/app/data/app.db
+      RESEARCH_DIR: /var/www/research
+    volumes:
+      - backend-data:/var/www/app/data
+      - ./results:/var/www/research:ro
+    depends_on:
+      ml-service:
+        condition: service_healthy
+    expose: ["8080"]
+    networks: [appnet]
+    restart: unless-stopped
+
+  ml-service:
+    build: ./ml-service
+    image: fraud-ml-service:${IMAGE_TAG:-1.0.0}
+    environment:
+      MODEL_PATH: /srv/ml/models/model_bundle.joblib
+    expose: ["5000"]
+    networks: [appnet]
+    restart: unless-stopped
+
+networks:
+  appnet:
+    driver: bridge
+
+volumes:
+  backend-data:

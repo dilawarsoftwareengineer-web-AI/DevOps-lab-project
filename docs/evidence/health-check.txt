@@ -1,0 +1,5 @@
+frontend OK
+backend + ML OK
+research endpoints OK
+inference OK: fraud 0.9999507665634155
+ALL CHECKS PASSED

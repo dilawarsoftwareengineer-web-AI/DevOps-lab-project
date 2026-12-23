@@ -1,0 +1,64 @@
+---
+# Installs/verifies diagnostic tools (curl, htop, net-tools) inside the running application containers.
+#
+#   ansible-galaxy collection install community.docker
+#   ansible-playbook -i ansible/inventory.ini ansible/install_monitoring.yml
+#
+# Idempotent: the package modules report "changed" only on the first run.
+# Notes per image:
+#   ml-service  : python:3.12-slim (Debian)  -> apt, containers run as non-root, so the play uses
+#   backend-php : php:8.3-apache  (Debian)   -> apt
+#   frontend    : nginx-unprivileged on Alpine, no Python in the image -> Ansible modules cannot run;
+#                 handled with raw tasks (apk) when Python is absent.
+
+- name: Debian-based application containers
+  hosts: app_containers
+  gather_facts: false
+  vars:
+    diag_packages: [curl, htop, net-tools]
+  tasks:
+    - name: Check whether Python exists in the container
+      ansible.builtin.raw: command -v python3 || command -v python
+      register: py
+      changed_when: false
+      failed_when: false
+
+    - name: Install packages with apt (raw, works without Python)
+      ansible.builtin.raw: |
+        export DEBIAN_FRONTEND=noninteractive
+        missing=""
+        for p in {{ diag_packages | join(' ') }}; do dpkg -s "$p" >/dev/null 2>&1 || missing="$missing $p"; done
+        if [ -n "$missing" ]; then apt-get update -qq && apt-get install -y --no-install-recommends $missing >/dev/null && echo CHANGED:$missing; else echo UNCHANGED; fi
+      register: apt_out
+      changed_when: "'CHANGED:' in apt_out.stdout"
+
+    - name: Verify tools are installed
+      ansible.builtin.raw: "curl --version | head -1; htop --version; netstat --version | head -1"
+      register: verify
+      changed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: {{ verify.stdout_lines }}"
+
+- name: Alpine frontend container
+  hosts: frontend_container
+  gather_facts: false
+  vars:
+  tasks:
+    - name: Install packages with apk - idempotent, apk add is a no-op when present
+      ansible.builtin.raw: |
+        missing=""
+        for p in curl htop net-tools; do apk info -e "$p" >/dev/null 2>&1 || missing="$missing $p"; done
+        if [ -n "$missing" ]; then apk add --no-cache $missing >/dev/null && echo CHANGED:$missing; else echo UNCHANGED; fi
+      register: apk_out
+      changed_when: "'CHANGED:' in apk_out.stdout"
+
+    - name: Verify
+      ansible.builtin.raw: "curl --version | head -1; htop --version; netstat --version 2>&1 | head -1"
+      register: verify
+      changed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: {{ verify.stdout_lines }}"

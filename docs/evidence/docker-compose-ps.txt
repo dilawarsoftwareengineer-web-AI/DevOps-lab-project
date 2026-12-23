@@ -1,0 +1,8 @@
+NAME                            IMAGE                                                                     COMMAND                  SERVICE       CREATED          STATUS                    PORTS
+fraud-detection-backend-php-1   fraud-backend-php:1.0.0                                                   "docker-php-entrypoi…"   backend-php   25 minutes ago   Up 25 minutes (healthy)   80/tcp, 8080/tcp
+fraud-detection-frontend-1      fraud-frontend:1.0.0                                                      "/docker-entrypoint.…"   frontend      43 minutes ago   Up 43 minutes (healthy)   0.0.0.0:8088->8080/tcp, [::]:8088->8080/tcp
+fraud-detection-ml-service-1    sha256:de90362b7f3d9a7e3df22c0df8cc05e0d061803de1119d75d4cf4edc5b5e7465   "gunicorn --bind 0.0…"   ml-service    44 minutes ago   Up 44 minutes (healthy)   5000/tcp
+CONTAINER                       REPOSITORY          TAG                 PLATFORM            IMAGE ID            SIZE                CREATED
+fraud-detection-backend-php-1   fraud-backend-php   1.0.0               linux/amd64         b3c0f7776327        713MB               25 minutes ago
+fraud-detection-frontend-1      fraud-frontend      1.0.0               linux/amd64         192a61824f0d        74.2MB              44 minutes ago
+fraud-detection-ml-service-1    <none>              <none>              unknown             de90362b7f3d        0B                  N/A

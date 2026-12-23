@@ -1,0 +1,7 @@
+vendor/
+tests/
+build/
+data/
+.phpunit.cache/
+Dockerfile
+.dockerignore

@@ -1,0 +1,10 @@
+tests/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+train_model.py
+models/model_bundle.pkl
+requirements-dev.txt
+Dockerfile
+.dockerignore

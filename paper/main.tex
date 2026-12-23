@@ -1,0 +1,105 @@
+\documentclass[journal]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx,booktabs,array,hyperref,tikz,cite}
+\usetikzlibrary{arrows.meta,positioning}
+\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
+
+\begin{document}
+\title{Reproducible Credit-Card Fraud Detection: A Benchmark and a Containerised Angular--PHP--Python Deployment Pipeline}
+\author{\IEEEauthorblockN{Dilawar Said}
+\IEEEauthorblockA{BS Software Engineering, Semester VII, Fall 2026\\
+\textit{[Affiliation, supervisor and course code to be completed by the author]}}}
+\maketitle
+
+\begin{abstract}
+Credit-card fraud detection is a highly imbalanced binary classification problem in which accuracy is a misleading measure. This work benchmarks three classical classifiers---Logistic Regression, Random Forest and XGBoost---on the public ULB credit-card dataset (284,807 transactions, 0.17\% fraud) using a stratified 80/20 split with a fixed seed, and selects XGBoost by held-out F1-score (F1 = 0.8526, precision 0.8804, recall 0.8265, PR-AUC 0.8745). The contribution is not a new learning algorithm: it is a reproducible, tested software system around the benchmark. The trained model is served by a Python microservice, orchestrated by a PHP REST API with persistent prediction history, and presented by an Angular application; all services run in Docker Compose, are verified by three independent GitHub Actions pipelines, and are prepared for deployment on AWS EC2 and configuration auditing with Ansible. We describe the architecture, the quality gates and the reproducibility measures, and state the limitations of the evaluation.
+\end{abstract}
+
+\begin{IEEEkeywords}
+fraud detection, class imbalance, XGBoost, reproducibility, DevOps, Docker, continuous integration
+\end{IEEEkeywords}
+
+\section{Introduction}
+Fraudulent card transactions are rare but costly, and detection models are typically evaluated offline on heavily imbalanced data. Published studies often stop at a metric table; the trained model, its preprocessing and its serving path are rarely released in a form that others can run. This paper reports a fraud-detection benchmark together with the engineering needed to reproduce and demonstrate it end to end.
+
+\section{Problem Statement}
+Given a transaction described by 30 numeric features ($\mathit{Time}$, $V_1,\dots,V_{28}$, $\mathit{Amount}$), predict whether it is fraudulent ($\mathit{Class}=1$). Because only 0.17\% of transactions are fraudulent, a classifier that always predicts ``legitimate'' reaches 99.83\% accuracy; precision, recall, F1 and precision--recall AUC are therefore the relevant measures~\cite{saito2015precision}. A second problem is operational: how to deliver the trained model as a service that can be rebuilt, tested and deployed automatically.
+
+\section{Literature Review and Related Work}
+The dataset was collected by Worldline and the ULB Machine Learning Group and used in work on probability calibration under undersampling~\cite{dalpozzolo2015calibrating}. Gradient-boosted trees~\cite{chen2016xgboost} and random forests~\cite{breiman2001random} are standard strong baselines for tabular data. The baseline paper for this project, Emami et al.~\cite{emami2025cvqboost}, introduces CVQBoost, a boosting classifier formulated for Quantum Computing Inc.'s Dirac-3 entropy-computing hardware, and compares it with XGBoost on this dataset, focusing on AUC and training time and its scaling. \emph{We did not implement CVQBoost, as it requires that hardware}; our XGBoost results are therefore not a reproduction of the paper's tables. \textbf{[Additional related work on fraud-detection systems and ML-ops should be added by the author; no further references are claimed here.]}
+
+\section{Research Methodology}
+All experiments use \texttt{ml-service/train\_model.py} with seed 42. Features are median-imputed and standardised inside a scikit-learn pipeline~\cite{pedregosa2011scikit} that is fitted on the training split only. Three models are trained: Logistic Regression (balanced class weights), Random Forest (200 trees, depth 12, balanced class weights) and XGBoost (400 trees, depth 6, learning rate 0.05, \texttt{scale\_pos\_weight}=578). The model with the highest test-set F1 is selected. \emph{Caveat:} selecting on the same test set that is reported inflates the reported figure slightly; no separate validation split or hyper-parameter search was used.
+
+\section{Dataset Description}
+The dataset contains 284,807 transactions over two days, 492 of them fraudulent (0.17\%). $V_1$--$V_{28}$ are PCA components of confidential original features. There are no missing values and 1,081 exact duplicate rows. The 150~MB file is stored with Git LFS; a nine-row sample of real transactions is committed as test fixtures.
+
+\section{Proposed Research Contribution}
+The contribution is (i) a documented, seeded benchmark with an exported model artifact and (ii) a software system that serves it, together with automated verification. No claim of algorithmic novelty is made.
+
+\section{System Architecture, DevOps Pipeline \& Reproducibility}
+\subsection{Architecture}
+Fig.~\ref{fig:arch} shows the system. The browser communicates only with an nginx container that serves the Angular single-page application and reverse-proxies \texttt{/api} to the PHP backend. The PHP 8.3 backend validates input, calls the Python ML microservice over the internal Docker bridge network, and stores every prediction in SQLite on a named volume. The ML microservice (Flask served by gunicorn) loads the saved scikit-learn/XGBoost pipeline once and exposes \texttt{/health}, \texttt{/model/info} and \texttt{/predict}. Only the nginx port is published; the PHP and ML services are reachable solely inside the network.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=5mm, box/.style={draw,rounded corners,minimum width=2.6cm,minimum height=7mm,font=\footnotesize,align=center}]
+\node[box] (b) {Browser};
+\node[box,below=of b] (f) {nginx + Angular\\(published port)};
+\node[box,below=of f] (p) {PHP REST API};
+\node[box,below left=of p,xshift=6mm] (d) {SQLite\\volume};
+\node[box,below right=of p,xshift=-6mm] (m) {Python ML service\\+ saved model};
+\draw[-{Stealth}] (b)--(f); \draw[-{Stealth}] (f)--node[right,font=\scriptsize]{/api} (p);
+\draw[-{Stealth}] (p)--(d); \draw[-{Stealth}] (p)--(m);
+\end{tikzpicture}
+\caption{Service architecture. Only the nginx container is exposed.}\label{fig:arch}
+\end{figure}
+
+\subsection{REST API}
+The backend offers \texttt{GET /api/health}, \texttt{/api/research}, \texttt{/api/dataset/info}, \texttt{/api/models}, \texttt{/api/results}, \texttt{/api/results/\{id\}} and \texttt{POST /api/predict}. Invalid input returns HTTP 422 without contacting the model service; an unavailable model service returns 503. Cross-origin access is restricted to a configured allow-list.
+
+\subsection{Containers and Compose}
+Each service has its own multi-stage Dockerfile, a non-root runtime user and a health check; Compose starts the stack with \texttt{docker compose up -d -{}-build -{}-wait}, which blocks until all health checks pass rather than relying on start order alone. The ML image pins the library versions recorded inside the model artifact. Because those versions require Python~3.12, the ML container uses Python~3.12 rather than 3.11; the model was not retrained.
+
+\subsection{Continuous integration}
+Three independent GitHub Actions workflows run: a backend pipeline (\texttt{php -l}, PHPStan level~8, PHPUnit), a frontend pipeline (ESLint, TypeScript checks, Angular unit tests, production build) and a combined integration and end-to-end pipeline. The latter builds all images, starts the stack, waits for health, checks frontend and backend health, verifies that internal services are not reachable from the host, sends the real fixture transactions through the full path and compares labels with those recorded from the saved model, runs PHPUnit integration tests against the live stack, and executes Playwright browser tests. Any failed assertion fails the workflow; logs are collected on failure; the deployment job depends on this gate and runs only on the main branch.
+
+\subsection{Deployment and configuration management}
+The target is a single Ubuntu EC2 instance running Docker Engine and the Compose plugin, with a security group opening ports 22 (administrator address only), 80 and 443. An Ansible playbook uses the Docker connection plugin to install and verify \texttt{curl}, \texttt{htop} and \texttt{net-tools} in the running containers idempotently. \textbf{[EC2 deployment has not been performed at the time of writing; deployment evidence and URLs must be added by the author after the actual deployment.]}
+
+\subsection{Reproducibility}
+Reproducibility rests on a fixed seed, versioned artifacts in Git LFS, pinned dependencies matching the artifact, environment-based configuration (\texttt{.env.example}), container builds, real-data fixtures and a CI gate that recomputes predictions through the whole stack.
+
+\section{Experimental Setup}
+Stratified 80/20 split of 284,807 rows (227,845 training, 56,962 test), seed 42. Metrics: accuracy, precision, recall, F1, ROC-AUC, PR-AUC and the confusion matrix on the test set.
+
+\section{Results and Evaluation}
+Table~\ref{tab:res} lists the measured test-set results, copied from \texttt{results/metrics.json}. The XGBoost confusion matrix is TN=56,853, FP=11, FN=17, TP=81.
+
+\begin{table}[t]
+\centering\caption{Held-out test results (single run, seed 42).}\label{tab:res}
+\footnotesize
+\begin{tabular}{lcccccc}\toprule
+Model & Acc. & Prec. & Rec. & F1 & ROC & PR\\\midrule
+XGBoost & 0.9995 & 0.8804 & 0.8265 & 0.8526 & 0.9782 & 0.8745\\
+Random Forest & 0.9991 & 0.7094 & 0.8469 & 0.7721 & 0.9821 & 0.8486\\
+Logistic Reg. & 0.9755 & 0.0610 & 0.9184 & 0.1144 & 0.9721 & 0.7189\\\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion}
+Accuracy is near 0.999 for two very different models, confirming that it is uninformative here. Logistic Regression has the highest recall but flags many legitimate transactions (precision 0.061). Random Forest has the best ROC-AUC while XGBoost has the best F1 and PR-AUC, so the choice depends on the chosen metric.
+
+\section{Limitations}
+A single random split and a single seed give no variance estimate; model selection used the test set; the split is random rather than temporal; PCA features prevent interpretation; no cost-sensitive threshold tuning was done; the baseline paper's CVQBoost was not reproduced; no deployment performance (latency, throughput) was measured.
+
+\section{Future Work}
+Cross-validated or temporal evaluation with confidence intervals, threshold tuning against a cost model, load testing of the inference service, authentication for the API if user accounts become necessary, and a comparison with CVQBoost if the hardware becomes accessible.
+
+\section{Conclusion}
+A seeded benchmark of three classifiers on a real, imbalanced fraud dataset selected XGBoost (F1 0.8526). The accompanying multi-service system and CI quality gate make the result reproducible and demonstrable; the evaluation is limited to one split and no novel algorithm is claimed.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+\end{document}

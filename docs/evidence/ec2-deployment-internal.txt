@@ -1,0 +1,10 @@
+host: ip-172-31-38-43.ap-southeast-2.compute.internal PRETTY_NAME="Amazon Linux 2023.12.20261219"
+NAME                            IMAGE                     COMMAND                  SERVICE       CREATED         STATUS                   PORTS
+fraud-detection-backend-php-1   fraud-backend-php:1.0.0   "docker-php-entrypoi…"   backend-php   3 minutes ago   Up 3 minutes (healthy)   80/tcp, 8080/tcp
+fraud-detection-frontend-1      fraud-frontend:1.0.0      "/docker-entrypoint.…"   frontend      3 minutes ago   Up 3 minutes (healthy)   0.0.0.0:80->8080/tcp, [::]:80->8080/tcp
+fraud-detection-ml-service-1    fraud-ml-service:1.0.0    "gunicorn --bind 0.0…"   ml-service    3 minutes ago   Up 3 minutes (healthy)   5000/tcp
+frontend OK
+backend + ML OK
+research endpoints OK
+inference OK: fraud 0.9999507665634155
+ALL CHECKS PASSED
